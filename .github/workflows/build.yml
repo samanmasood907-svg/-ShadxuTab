@@ -1,38 +1,26 @@
 name: Build ShadxuTab Dylib
-on: [push]
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
+
     steps:
-      - name: Checkout ShadxuTab
+      - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Checkout Official Theos SDK
-        uses: actions/checkout@v4
-        with:
-          repository: theos/sdks
-          path: sdks
-
-      - name: Install Clang and LLD
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang lld
 
       - name: Compile ShadxuTab.dylib
         run: |
-          clang -target arm64-apple-ios15.0 \
-            -isysroot sdks/iPhoneOS16.5.sdk \
-            -Fsdks/iPhoneOS16.5.sdk/System/Library/Frameworks \
-            -framework UIKit \
-            -framework Foundation \
-            -framework Network \
-            -fuse-ld=lld \
-            -dynamiclib \
-            -Wl,-undefined,dynamic_lookup \
-            ShadxuTab.m -o ShadxuTab.dylib
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          clang -arch arm64 -isysroot "$SDK" -miphoneos-version-min=14.0 -fobjc-arc -dynamiclib -framework UIKit -framework Foundation ShadxuTab.m -o ShadxuTab.dylib
+          ldid -S ShadxuTab.dylib || true
 
-      - name: Upload Dylib Artifact
+      - name: Upload ShadxuTab.dylib
         uses: actions/upload-artifact@v4
         with:
-          name: ShadxuTab
+          name: ShadxuTab-dylib
           path: ShadxuTab.dylib
