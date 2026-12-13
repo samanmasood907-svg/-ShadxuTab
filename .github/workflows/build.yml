@@ -1,14 +1,36 @@
-name: Build ShadxuTab Dylib
+name: Build ShadxuTab Dylib Fast
 on: [push]
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Compile Dylib
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Clang & LLD
         run: |
-          clang -arch arm64 -isysroot $(xcrun --sdk iphoneos --show-sdk-path) -miphoneos-version-min=15.0 -framework UIKit -framework Foundation -dynamiclib ShadxuTab.m -o ShadxuTab.dylib
-      - name: Upload Dylib
+          sudo apt-get update
+          sudo apt-get install -y clang lld unzip wget
+
+      - name: Download iOS SDK
+        run: |
+          wget -q https://github.com
+          unzip -q iPhoneOS15.5.sdk.zip -d /tmp/
+
+      - name: Compile ShadxuTab.dylib
+        run: |
+          clang -target arm64-apple-ios15.0 \
+            -isysroot /tmp/iPhoneOS15.5.sdk \
+            -F/tmp/iPhoneOS15.5.sdk/System/Library/Frameworks \
+            -framework UIKit \
+            -framework Foundation \
+            -framework Network \
+            -fuse-ld=lld \
+            -dynamiclib \
+            -Wl,-undefined,dynamic_lookup \
+            ShadxuTab.m -o ShadxuTab.dylib
+
+      - name: Upload Dylib Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ShadxuTab
