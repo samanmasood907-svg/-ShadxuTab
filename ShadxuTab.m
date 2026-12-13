@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import <mach-o/dyld.h>
 #import <arpa/inet.h>
 #import <sys/socket.h>
 #import <unistd.h>
@@ -33,7 +34,6 @@
     CGFloat w = self.bounds.size.width;
     CGFloat h = self.bounds.size.height;
 
-    // دوگمەی سپی PLAY SHADXU
     UIButton *playBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     playBtn.frame = CGRectMake(95, h * 0.52, 210, 48);
     playBtn.backgroundColor = [UIColor whiteColor];
@@ -41,10 +41,9 @@
     [playBtn setTitleColor:[UIColor blackColor] forState:UIControlStateNormal];
     playBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15];
     playBtn.layer.cornerRadius = 6;
-    [playBtn addTarget:self action:@selector(launchGameSession) forControlEvents:UIControlEventTouchUpInside];
+    [playBtn addTarget:self action:@selector(launchOnlineSession) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:playBtn];
 
-    // دوگمەی گەڕانەوە
     UIButton *backBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     backBtn.frame = CGRectMake(95, CGRectGetMaxY(playBtn.frame) + 10, 210, 30);
     [backBtn setTitle:@"← گەڕانەوە بۆ ئەسڵییەکان" forState:UIControlStateNormal];
@@ -53,7 +52,6 @@
     [backBtn addTarget:self action:@selector(closeMenu) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:backBtn];
 
-    // سێ کارتەکەی سەرەوە (Solo, Host, Join)
     CGFloat startX = 335;
     CGFloat cardW = (w - startX - 45) / 3.0;
     CGFloat cardH = 115;
@@ -66,7 +64,6 @@
     [self addSubview:self.hostBtn];
     [self addSubview:self.joinBtn];
 
-    // دوگمەی SET IP:PORT و PASTE INVITE
     UIButton *ipBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     ipBtn.frame = CGRectMake(w - 245, 210, 105, 28);
     ipBtn.backgroundColor = [UIColor colorWithWhite:0.18 alpha:1.0];
@@ -87,7 +84,6 @@
     [pasteBtn addTarget:self action:@selector(pasteInvite) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:pasteBtn];
 
-    // بۆکسی زانیاری سێرڤەر
     UIView *box = [[UIView alloc] initWithFrame:CGRectMake(startX, 248, w - startX - 25, 92)];
     box.backgroundColor = [UIColor colorWithRed:0.09 green:0.18 blue:0.11 alpha:0.95];
     box.layer.cornerRadius = 8;
@@ -133,14 +129,14 @@
     self.hostBtn.layer.borderColor = [self.selectedMode isEqualToString:@"host"] ? active : inactive;
     self.joinBtn.layer.borderColor = [self.selectedMode isEqualToString:@"join"] ? active : inactive;
 
-    NSString *modeTitle = [self.selectedMode isEqualToString:@"solo"] ? @"Make a solo city" :
-                         ([self.selectedMode isEqualToString:@"host"] ? @"Host a city" : @"Join a city");
+    NSString *modeTitle = [self.selectedMode isEqualToString:@"solo"] ? @"Solo Online Session" :
+                         ([self.selectedMode isEqualToString:@"host"] ? @"Host Online Room" : @"Join Online Room");
 
     self.statusLabel.text = [NSString stringWithFormat:
-        @"Sesi SHADXU ROLEPLAY (Host & Guest Scripts: UNLOCKED)\n"
-        @"SHADXU ROLEPLAY (%@:%d) · Ready · 28 ms\n"
-        @"Mode: %@ · All scripts enabled for Host & Guest\n"
-        @"Click PLAY SHADXU to launch session.",
+        @"Sesi SHADXU ONLINE (Host & Guest Scripts: UNLOCKED)\n"
+        @"SHADXU SERVER (%@:%d) · Online Ready\n"
+        @"Mode: %@ · ScriptHook Online Bypass Active\n"
+        @"Click PLAY SHADXU to enter GTA Online.",
         self.serverIP, self.serverPort, modeTitle];
 }
 
@@ -174,35 +170,38 @@
     }
 }
 
-- (void)launchGameSession {
-    // ١. ناردنی داواکاری UDP بۆ سێرڤەری تایبەت
-    if (![self.selectedMode isEqualToString:@"solo"]) {
-        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-            int sock = socket(AF_INET, SOCK_DGRAM, 0);
-            if (sock >= 0) {
-                struct sockaddr_in addr;
-                memset(&addr, 0, sizeof(addr));
-                addr.sin_family = AF_INET;
-                addr.sin_port = htons(self.serverPort);
-                inet_pton(AF_INET, [self.serverIP UTF8String], &addr.sin_addr);
+- (void)launchOnlineSession {
+    // ١. ناردنی زانیاری ڕووم بۆ سێرڤەر (7788)
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        int sock = socket(AF_INET, SOCK_DGRAM, 0);
+        if (sock >= 0) {
+            struct sockaddr_in addr;
+            memset(&addr, 0, sizeof(addr));
+            addr.sin_family = AF_INET;
+            addr.sin_port = htons(self.serverPort);
+            inet_pton(AF_INET, [self.serverIP UTF8String], &addr.sin_addr);
 
-                NSString *json = [NSString stringWithFormat:@"{\"action\":\"%@\",\"room\":\"shadxu_main\",\"scripts\":\"UNLOCKED\"}", self.selectedMode];
-                const char *bytes = [json UTF8String];
-                sendto(sock, bytes, strlen(bytes), 0, (struct sockaddr *)&addr, sizeof(addr));
-                close(sock);
-            }
-        });
-    }
+            NSString *json = [NSString stringWithFormat:@"{\"action\":\"%@\",\"mode\":\"online\",\"scripts\":\"UNLOCKED\"}", self.selectedMode];
+            const char *bytes = [json UTF8String];
+            sendto(sock, bytes, strlen(bytes), 0, (struct sockaddr *)&addr, sizeof(addr));
+            close(sock);
+        }
+    });
 
-    // ٢. چالاککردنی سکریپتەکان بۆ Host و Guest
+    // ٢. چالاککردنی دۆخی Online و لابردنی قوفڵی سکریپت بۆ Host و Guest
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
     [ud setObject:self.selectedMode forKey:@"SHADXU_MODE"];
     [ud setObject:self.serverIP forKey:@"SHADXU_IP"];
     [ud setInteger:self.serverPort forKey:@"SHADXU_PORT"];
+    [ud setBool:YES forKey:@"SHADXU_FORCE_ONLINE"];
     [ud setBool:YES forKey:@"SHADXU_SCRIPTS_UNLOCKED"];
     [ud synchronize];
 
-    // ٣. داخستنی مینیو تا یارییەکە بەردەوام بێت و بچێتە ناو Story Mode
+    // ٣. ناردنی ئاگادارکردنەوە بۆ بزوێنەری VPORT تا ڕاستەوخۆ بچێتە ناو Online
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"VPORTLaunchGTAOnline"
+                                                        object:nil
+                                                      userInfo:@{@"mode": self.selectedMode, @"unlockScripts": @YES}];
+
     [self closeMenu];
 }
 
@@ -216,7 +215,7 @@
 
 @end
 
-// بازنە سەوزەکەی پیتی S کە بە تەواوی لە ژێر ئایکۆنەکانی تر (لای ڕاست) دانراوە
+// بازنە سەوزەکەی پیتی S لە ژێر ئایکۆنەکانی تر
 @interface ShadxuSidebarButton : UIView
 @property (nonatomic, strong) ShadxuMenuView *menuView;
 @end
@@ -224,16 +223,13 @@
 @implementation ShadxuSidebarButton
 
 - (instancetype)initWithWindow:(UIWindow *)win {
-    // x = 52 بازنەکە دێنێتە لای ڕاست ڕێک ژێر ئایکۆنەکانی تری سەرەوە
     self = [super initWithFrame:CGRectMake(38, win.bounds.size.height * 0.50, 62, 46)];
     if (self) {
-        // هێڵە سەوزە ستوونییەکەی تەنیشت بازنەکە
         UIView *greenBar = [[UIView alloc] initWithFrame:CGRectMake(2, 7, 3.5, 32)];
         greenBar.backgroundColor = [UIColor colorWithRed:0.15 green:0.88 blue:0.35 alpha:1.0];
         greenBar.layer.cornerRadius = 1.75;
         [self addSubview:greenBar];
 
-        // بازنە سەوزەکەی پیتی S (ڕێک لە ژێر ئایکۆنی GTA VI و GitHub)
         UIButton *circleBtn = [UIButton buttonWithType:UIButtonTypeCustom];
         circleBtn.frame = CGRectMake(14, 1, 44, 44);
         circleBtn.backgroundColor = [UIColor colorWithWhite:0.24 alpha:0.95];
