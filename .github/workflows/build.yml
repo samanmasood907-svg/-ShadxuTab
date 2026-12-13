@@ -4,24 +4,25 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
+      - name: Checkout ShadxuTab
         uses: actions/checkout@v4
+
+      - name: Checkout Official Theos SDK
+        uses: actions/checkout@v4
+        with:
+          repository: theos/sdks
+          path: sdks
 
       - name: Install Clang and LLD
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld curl unzip
-
-      - name: Download Official Theos iOS SDK
-        run: |
-          curl -L https://github.com -o sdks.zip
-          unzip -q sdks.zip -d /tmp/
+          sudo apt-get install -y clang lld
 
       - name: Compile ShadxuTab.dylib
         run: |
           clang -target arm64-apple-ios15.0 \
-            -isysroot /tmp/sdks-master/iPhoneOS16.5.sdk \
-            -F/tmp/sdks-master/iPhoneOS16.5.sdk/System/Library/Frameworks \
+            -isysroot sdks/iPhoneOS16.5.sdk \
+            -Fsdks/iPhoneOS16.5.sdk/System/Library/Frameworks \
             -framework UIKit \
             -framework Foundation \
             -framework Network \
