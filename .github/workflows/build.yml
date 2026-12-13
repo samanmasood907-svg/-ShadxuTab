@@ -1,4 +1,4 @@
-name: Build ShadxuTab Dylib Fast
+name: Build ShadxuTab Dylib Theos
 on: [push]
 jobs:
   build:
@@ -7,21 +7,20 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install Clang & LLD
+      - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld unzip wget
+          sudo apt-get install -y clang lld git curl unzip
 
-      - name: Download iOS SDK
+      - name: Setup iOS SDK
         run: |
-          wget -q https://github.com
-          unzip -q iPhoneOS15.5.sdk.zip -d /tmp/
+          git clone --depth 1 https://github.com /tmp/sdks
 
       - name: Compile ShadxuTab.dylib
         run: |
           clang -target arm64-apple-ios15.0 \
-            -isysroot /tmp/iPhoneOS15.5.sdk \
-            -F/tmp/iPhoneOS15.5.sdk/System/Library/Frameworks \
+            -isysroot /tmp/sdks/iPhoneOS15.5.sdk \
+            -F/tmp/sdks/iPhoneOS15.5.sdk/System/Library/Frameworks \
             -framework UIKit \
             -framework Foundation \
             -framework Network \
