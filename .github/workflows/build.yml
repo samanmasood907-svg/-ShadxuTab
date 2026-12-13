@@ -16,7 +16,7 @@ jobs:
       - name: Compile ShadxuTab.dylib
         run: |
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          clang -arch arm64 -isysroot "$SDK" -miphoneos-version-min=14.0 -fobjc-arc -dynamiclib -framework UIKit -framework Foundation ShadxuTab.m -o ShadxuTab.dylib
+          clang -arch arm64 -isysroot "$SDK" -miphoneos-version-min=14.0 -fobjc-arc -dynamiclib -framework UIKit -framework Foundation -framework CoreGraphics ShadxuTab.m -o ShadxuTab.dylib
           ldid -S ShadxuTab.dylib || true
 
       - name: Upload ShadxuTab.dylib
