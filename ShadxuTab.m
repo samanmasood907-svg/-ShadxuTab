@@ -1,4 +1,66 @@
 #import <UIKit/UIKit.h>
+#import <Network/Network.h>
+
+@interface ShadxuEngine : NSObject
+@property (nonatomic, strong) nw_connection_t udpConnection;
+@property (nonatomic, assign) BOOL isHost;
+@property (nonatomic, assign) BOOL scriptsUnlockedForAll;
++ (instancetype)shared;
+- (void)connectToUDPServer:(NSString *)host port:(uint16_t)port asHost:(BOOL)hostMode;
+- (void)sendScriptPacket:(NSString *)scriptAction;
+@end
+
+@implementation ShadxuEngine
+
++ (instancetype)shared {
+    static ShadxuEngine *instance = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        instance = [[ShadxuEngine alloc] init];
+        instance.scriptsUnlockedForAll = YES;
+    });
+    return instance;
+}
+
+- (void)connectToUDPServer:(NSString *)host port:(uint16_t)port asHost:(BOOL)hostMode {
+    self.isHost = hostMode;
+    NSString *portStr = [NSString stringWithFormat:@"%d", port];
+    nw_endpoint_t endpoint = nw_endpoint_create_host(host.UTF8String, portStr.UTF8String);
+    nw_parameters_t parameters = nw_parameters_create_secure_udp(NW_PARAMETERS_DISABLE_PROTOCOL, NW_PARAMETERS_DEFAULT_CONFIGURATION);
+    
+    self.udpConnection = nw_connection_create(endpoint, parameters);
+    nw_connection_set_queue(self.udpConnection, dispatch_get_main_queue());
+    
+    nw_connection_set_state_changed_handler(self.udpConnection, ^(nw_connection_state_t state, nw_error_t error) {
+        if (state == nw_connection_state_ready) {
+            NSString *joinMsg = [NSString stringWithFormat:@"{\"type\":\"JOIN\",\"role\":\"%@\",\"scripts\":\"UNLOCKED\"}", hostMode ? @"HOST" : @"GUEST"];
+            NSData *data = [joinMsg dataUsingEncoding:NSUTF8StringEncoding];
+            nw_connection_send(self.udpConnection, dispatch_data_create(data.bytes, data.length, dispatch_get_main_queue(), DISPATCH_DATA_DESTRUCTOR_DEFAULT), NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true, ^(nw_error_t sendError) {});
+            [self receiveLoop];
+        }
+    });
+    nw_connection_start(self.udpConnection);
+}
+
+- (void)sendScriptPacket:(NSString *)scriptAction {
+    if (!self.udpConnection) return;
+    NSString *msg = [NSString stringWithFormat:@"{\"type\":\"SCRIPT_EXEC\",\"role\":\"%@\",\"action\":\"%@\"}", self.isHost ? @"HOST" : @"GUEST", scriptAction];
+    NSData *data = [msg dataUsingEncoding:NSUTF8StringEncoding];
+    nw_connection_send(self.udpConnection, dispatch_data_create(data.bytes, data.length, dispatch_get_main_queue(), DISPATCH_DATA_DESTRUCTOR_DEFAULT), NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true, ^(nw_error_t error) {});
+}
+
+- (void)receiveLoop {
+    nw_connection_receive_message(self.udpConnection, ^(dispatch_data_t content, nw_content_context_t context, bool is_complete, nw_error_t error) {
+        if (content) {
+            [[NSNotificationCenter defaultCenter] postNotificationName:@"ShadxuScriptSyncNotification" object:nil];
+        }
+        if (!error) {
+            [self receiveLoop];
+        }
+    });
+}
+
+@end
 
 @interface ShadxuLauncherHook : NSObject
 @end
@@ -58,11 +120,30 @@
     UIView *indicator = [window viewWithTag:9901];
     indicator.hidden = NO;
 
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"SHADXU ROLEPLAY"
-                                                                   message:@"سێرڤەری تایبەت بە SHADXU چالاکە (Host & Guest Scripts: UNLOCKED)"
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"باشە" style:UIAlertActionStyleDefault handler:nil]];
-    [window.rootViewController presentViewController:alert animated:YES completion:nil];
+    UIAlertController *menu = [UIAlertController alertControllerWithTitle:@"SHADXU UDP SERVER"
+                                                                  message:@"بەشی تایبەتی SHADXU (سکریپت بۆ Host و Guest کراوەیە)"
+                                                           preferredStyle:UIAlertControllerStyleAlert];
+
+    [menu addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = @"IP:PORT (بۆ نموونە: 147.185.221.20:7788)";
+    }];
+
+    [menu addAction:[UIAlertAction actionWithTitle:@"Host a Room (خاوەن ڕووم + سکریپت)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        NSArray *parts = [menu.textFields.firstObject.text componentsSeparatedByString:@":"];
+        if (parts.count == 2) {
+            [[ShadxuEngine shared] connectToUDPServer:parts[0] port:[parts[1] intValue] asHost:YES];
+        }
+    }]];
+
+    [menu addAction:[UIAlertAction actionWithTitle:@"Join a Room (میوان + سکریپت)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        NSArray *parts = [menu.textFields.firstObject.text componentsSeparatedByString:@":"];
+        if (parts.count == 2) {
+            [[ShadxuEngine shared] connectToUDPServer:parts[0] port:[parts[1] intValue] asHost:NO];
+        }
+    }]];
+
+    [menu addAction:[UIAlertAction actionWithTitle:@"داخستن" style:UIAlertActionStyleCancel handler:nil]];
+    [window.rootViewController presentViewController:menu animated:YES completion:nil];
 }
 
 @end
